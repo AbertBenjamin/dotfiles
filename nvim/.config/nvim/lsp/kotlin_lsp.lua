@@ -2,6 +2,45 @@ local mason_bin = vim.fn.stdpath("data") .. "/mason/bin/intellij-server"
 local project_name = vim.fn.fnamemodify(vim.fn.getcwd(), ":p:h:t")
 local cache_dir = vim.fn.expand("~/.cache/kotlin-lsp-workspaces/" .. project_name)
 
+-- One server per project, shared by every nvim through a unix socket: the
+-- server refuses to start a second time on the same --system-path. The first
+-- nvim starts it in the background, and it stops 10 minutes after the last
+-- nvim disconnects.
+local sock_dir = vim.fs.joinpath(vim.env.TMPDIR or "/tmp", "kotlin-lsp")
+local sock = vim.fs.joinpath(sock_dir, vim.fn.sha256(cache_dir):sub(1, 16) .. ".sock")
+
+local function server_alive()
+  if not vim.uv.fs_stat(sock) then return false end
+  local pipe = assert(vim.uv.new_pipe(false))
+  local done, ok = false, false
+  pipe:connect(sock, function(err)
+    ok, done = not err, true
+  end)
+  vim.wait(1000, function() return done end, 10)
+  pipe:close()
+  return ok
+end
+
+local function connect(dispatchers)
+  if not server_alive() then
+    vim.fn.mkdir(sock_dir, "p", tonumber("700", 8))
+    vim.uv.fs_unlink(sock)
+    local log = sock:gsub("%.sock$", ".log")
+    local exited = false
+    vim.system({
+      "sh", "-c", 'exec "$@" >"$0" 2>&1', log,
+      mason_bin, "--unix-socket=" .. sock, "--multi-client", "--idle-timeout=10m",
+      "--system-path=" .. cache_dir,
+    }, { detach = true, stdout = false, stderr = false }, function() exited = true end)
+    vim.wait(30000, function() return exited or vim.uv.fs_stat(sock) ~= nil end, 100)
+    if not vim.uv.fs_stat(sock) then
+      local output = table.concat(vim.fn.readfile(log, "", -5), "\n")
+      vim.notify("kotlin_lsp did not start (" .. log .. "):\n" .. output, vim.log.levels.ERROR)
+    end
+  end
+  return vim.lsp.rpc.connect(sock)(dispatchers)
+end
+
 -- Decompiler for jar:// and jrt:// URIs (go-to-definition into compiled classes)
 local function decompile(uri)
   local clients = vim.lsp.get_clients({ name = "kotlin_lsp" })
@@ -45,7 +84,7 @@ for _, protocol in ipairs({ "jar", "jrt" }) do
 end
 
 return {
-  cmd = { mason_bin, "--stdio", "--system-path=" .. cache_dir },
+  cmd = connect,
   filetypes = { "kotlin" },
   root_markers = { "settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "pom.xml", "mvnw", "gradlew" },
   settings = {
