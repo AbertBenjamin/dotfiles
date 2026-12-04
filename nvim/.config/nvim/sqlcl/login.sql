@@ -1,5 +1,7 @@
 -- Read by SQLcl when started from nvim (SQLPATH is set in plugins/dadbod.lua).
--- Plain output without ANSI colours, so dadbod's result buffers stay readable.
+-- ansiconsole sizes each column to its data, one row per line. It bolds the
+-- headers with ANSI codes, which plugins/dadbod.lua strips from result buffers.
 set termout off
-set sqlformat default
+set sqlformat ansiconsole
+set pagesize 50000
 set termout on

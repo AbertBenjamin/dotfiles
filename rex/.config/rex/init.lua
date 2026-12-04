@@ -65,27 +65,62 @@ rex.bind("ctrl+j", "smart_focus", { direction = "down" })
 rex.bind("ctrl+k", "smart_focus", { direction = "up" })
 rex.bind("ctrl+l", "smart_focus", { direction = "right" })
 
+-- Ctrl+Enter / Cmd+Enter to nvim as CSI u Ctrl+Enter (run query in dadbod-ui,
+-- as in IntelliJ). Other programs get the key as usual.
+for _, key in ipairs({ "ctrl+enter", "cmd+enter" }) do
+  rex.bind(key, function(ctx)
+    local proc = ctx.block_id and rex.block.call(terminal, "process", { block_id = ctx.block_id })
+    local fg = proc and proc.foreground and proc.foreground.name or ""
+    if not fg:match("^g?n?vim?x?$") then return false end
+    rex.block.call(terminal, "write", { block_id = ctx.block_id, data = "\27[13;5u" })
+    return true
+  end)
+end
+
 -- Database UI (vim-dadbod-ui) in a floating pane. Runs through an interactive
 -- zsh so DB_UI_* / DATABASE_URL from the shell config are available.
+-- The key toggles it: hiding detaches the pane, so nvim keeps running with
+-- DBUI's connections and buffers, and the next press shows it again.
+local dbui_bounds = { 0.05, 0.05, 0.9, 0.9 }
+
 rex.bind("ctrl+space>d", function(ctx)
-  rex.call("session.new_layer", {
-    session_id = ctx.session_id,
-    bounds = { 0.05, 0.05, 0.9, 0.9 },
-    focus = true,
-    layout = {
-      block = {
-        flavor = "com.superlogical.terminal.shell",
-        label = "dbui",
-        options = { command = { "zsh", "-ic", "nvim +DBUI" } },
+  local dbui
+  for _, block in ipairs(rex.call("session.list_blocks", { session_id = ctx.session_id }).blocks or {}) do
+    if block.label == "dbui" then dbui = block end
+  end
+
+  if not dbui then
+    rex.call("session.new_layer", {
+      session_id = ctx.session_id,
+      bounds = dbui_bounds,
+      focus = true,
+      layout = {
+        block = {
+          flavor = "com.superlogical.terminal.shell",
+          label = "dbui",
+          options = { command = { "zsh", "-ic", "nvim +DBUI" } },
+        },
       },
-    },
-  })
+    })
+  elseif dbui.block_id == ctx.block_id then
+    rex.call("session.detach_block", { session_id = ctx.session_id, block_id = dbui.block_id })
+  elseif dbui.placement == "detached" then
+    rex.call("session.move_block", { session_id = ctx.session_id, block_id = dbui.block_id, anchor_block_id = ctx.block_id })
+    rex.call("session.float_block", { session_id = ctx.session_id, block_id = dbui.block_id, bounds = dbui_bounds })
+    rex.call("session.focus_block", { session_id = ctx.session_id, block_id = dbui.block_id })
+  else
+    rex.call("session.focus_block", { session_id = ctx.session_id, block_id = dbui.block_id })
+  end
   return true
 end)
 
--- Copy mode à la tmux: the pane's screen and scrollback opened read-only in
--- nvim in a floating pane. Yanks go to the system clipboard (unnamedplus).
-rex.bind("ctrl+space>k", function(ctx)
+-- Copy mode à la tmux, Rex's own: vim keys in the pane's scrollback
+rex.bind("ctrl+space>k", "pane.copy_mode.enter")
+rex.bind("ctrl+space>[", "pane.copy_mode.enter")
+
+-- The pane's screen and scrollback opened read-only in nvim in a floating
+-- pane, for when copy mode is not enough. Yanks go to the system clipboard.
+rex.bind("ctrl+space>shift+k", function(ctx)
   if not ctx.block_id then return false end
   local cmd = "rex capture -b " .. ctx.block_id .. " --trim --unwrap"
     .. " | nvim -R -c 'setlocal buftype=nofile nomodified' -c 'nnoremap <buffer> q <cmd>q!<cr>' -c 'normal! G' -"

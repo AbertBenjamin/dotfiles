@@ -25,7 +25,7 @@ require("blink.cmp").setup({
       plsql = { "dadbod", "snippets", "buffer" },
     },
     providers = {
-      dadbod = { name = "Dadbod", module = "vim_dadbod_completion.blink" },
+      dadbod = { name = "Dadbod", module = "dadbod_blink" },
     },
   },
   fuzzy = { implementation = "prefer_rust_with_warning" },

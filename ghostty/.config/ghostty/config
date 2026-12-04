@@ -7,3 +7,7 @@ macos-titlebar-style = native
 window-padding-x = 8
 window-padding-y = 8
 window-padding-balance = true
+
+# Let Cmd+Enter reach programs (nvim: run query in dadbod-ui) instead of
+# toggling fullscreen. Ctrl+Enter already reaches nvim via the kitty keyboard protocol.
+keybind = cmd+enter=unbind

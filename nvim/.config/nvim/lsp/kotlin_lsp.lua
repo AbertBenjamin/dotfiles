@@ -1,15 +1,12 @@
 local mason_bin = vim.fn.stdpath("data") .. "/mason/bin/intellij-server"
-local project_name = vim.fn.fnamemodify(vim.fn.getcwd(), ":p:h:t")
-local cache_dir = vim.fn.expand("~/.cache/kotlin-lsp-workspaces/" .. project_name)
 
 -- One server per project, shared by every nvim through a unix socket: the
 -- server refuses to start a second time on the same --system-path. The first
 -- nvim starts it in the background, and it stops 10 minutes after the last
--- nvim disconnects.
+-- nvim disconnects. The project is the client's root_dir, not nvim's cwd.
 local sock_dir = vim.fs.joinpath(vim.env.TMPDIR or "/tmp", "kotlin-lsp")
-local sock = vim.fs.joinpath(sock_dir, vim.fn.sha256(cache_dir):sub(1, 16) .. ".sock")
 
-local function server_alive()
+local function server_alive(sock)
   if not vim.uv.fs_stat(sock) then return false end
   local pipe = assert(vim.uv.new_pipe(false))
   local done, ok = false, false
@@ -21,8 +18,11 @@ local function server_alive()
   return ok
 end
 
-local function connect(dispatchers)
-  if not server_alive() then
+local function connect(dispatchers, config)
+  local root = config.root_dir or vim.fn.getcwd()
+  local cache_dir = vim.fn.expand("~/.cache/kotlin-lsp-workspaces/" .. vim.fs.basename(root))
+  local sock = vim.fs.joinpath(sock_dir, vim.fn.sha256(cache_dir):sub(1, 16) .. ".sock")
+  if not server_alive(sock) then
     vim.fn.mkdir(sock_dir, "p", tonumber("700", 8))
     vim.uv.fs_unlink(sock)
     local log = sock:gsub("%.sock$", ".log")
