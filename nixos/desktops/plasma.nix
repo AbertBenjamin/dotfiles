@@ -6,24 +6,20 @@
     enable = config.services.displayManager.defaultSession == "plasma";
     wayland.enable = true;
   };
+  # Qt-apper følger KDE-innstillingene, også i COSMIC (som ellers velger qt5ct)
+  qt.platformTheme = "kde";
 
   home-manager.users.benjamin = {
     imports = [ inputs.plasma-manager.homeModules.plasma-manager ];
 
-    # COSMIC-modulen setter qt5ct globalt, og da melder KDE-portalen lyst tema
-    xdg.configFile."plasma-workspace/env/qt-kde.sh".text = ''
-      export QT_QPA_PLATFORMTHEME=kde
-      export QT_STYLE_OVERRIDE=Breeze
-    '';
-
-    home.packages = with pkgs; [ morewaita-icon-theme whitesur-kde apple-cursor ];
+    home.packages = with pkgs; [ morewaita-icon-theme whitesur-kde ];
 
     programs.plasma = {
       enable = true;
       workspace = {
         theme = "WhiteSur-dark";
         iconTheme = "MoreWaita";
-        cursor.theme = "macOS";
+        cursor = { theme = "macOS"; size = 24; };
         windowDecorations = {
           library = "org.kde.kwin.aurorae";
           theme = "__aurorae__svg__WhiteSur-dark";
@@ -33,7 +29,6 @@
       kwin.titlebarButtons = { left = [ "close" "minimize" "maximize" ]; right = [ ]; };
       configFile.kwinrc = {
         "org.kde.kdecoration2".BorderSize = "None";
-        Windows.BorderlessMaximizedWindows = true;
         TabBox = { LayoutName = "thumbnail_grid"; HighlightWindows = false; };
       };
       input.mice = [
@@ -45,6 +40,15 @@
         }
       ];
       krunner.position = "center";
+      # Wayland-apper kan ikke velge skjerm selv, og Firefox havnet på DP-3
+      # ved innlogging. Skjerm 0 = DP-2 (hovedskjermen) i KWin.
+      window-rules = [
+        {
+          description = "Firefox på hovedskjermen";
+          match.window-class = { value = "firefox"; type = "exact"; };
+          apply.screen = { value = 0; apply = "initially"; };
+        }
+      ];
       configFile.kwinrc.ModifierOnlyShortcuts.Meta =
         "org.kde.kglobalaccel,/component/kwin,org.kde.kglobalaccel.Component,invokeShortcut,Overview";
       configFile.baloofilerc."Basic Settings"."Indexing-Enabled" = false;
@@ -111,6 +115,8 @@
         ksmserver."Lock Session" = "Screensaver";
         "services/org.kde.dolphin.desktop"._launch = [ ];
         kscreen.ShowOSD = "Display";
+        # Discord registrerer med US-oppsett (Alt+`); på norsk er tasten |
+        discord.discord-toggle-mute = "Alt+|";
       };
     };
   };

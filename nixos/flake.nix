@@ -43,15 +43,6 @@
                   export PATH=${old.patchelf}/bin:$PATH
                 '';
               });
-              # Skjermdeling stopper etter første frame; fiks fra cosmic-protocols#92.
-              # https://github.com/pop-os/xdg-desktop-portal-cosmic/issues/389
-              xdg-desktop-portal-cosmic = prev.xdg-desktop-portal-cosmic.overrideAttrs (o: {
-                postPatch = (o.postPatch or "") + ''
-                  for d in "$cargoDepsCopy"/*/cosmic-client-toolkit-*; do
-                    patch -p1 -d "$d" < ${./patches/cosmic-screencopy-destroy-frame-first.patch}
-                  done
-                '';
-              });
             })
           ];
         }

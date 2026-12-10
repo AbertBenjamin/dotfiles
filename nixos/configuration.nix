@@ -3,13 +3,28 @@ let
   sforzando = import ./pkgs/sforzando.nix { inherit pkgs lib; };
   ssl2 = "Solid_State_Logic_SSL_2__Mk_II-00";
   mic1 = "alsa_input.usb-${ssl2}.HiFi__Mic1__source";
+  # JACK via PipeWire bare for REAPER, i stedet for global LD_LIBRARY_PATH
+  reaperJack = pkgs.reaper.overrideAttrs (o: {
+    postFixup = (o.postFixup or "") + ''
+      wrapProgram $out/opt/REAPER/reaper --prefix LD_LIBRARY_PATH : ${pkgs.pipewire.jack}/lib
+    '';
+  });
 in
 {
   imports = [ ./hardware-configuration.nix ];
 
   system.stateVersion = "26.05";
   nixpkgs.config.allowUnfree = true;
+  # Bare RTX 2080 (Turing); ellers kompileres CUDA-pakker for ~10 GPU-generasjoner
+  nixpkgs.config.cudaCapabilities = [ "7.5" ];
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  # cache.nixos.org bygger ikke ufrie CUDA-pakker; uten denne kompileres
+  # ollama-cuda lokalt i timevis og maskinen går tom for minne
+  nix.settings.substituters = [ "https://cache.nixos-cuda.org" ];
+  nix.settings.trusted-public-keys = [ "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=" ];
+  # Standard er 16 bygg × 16 tråder: overbooker CPU og fyller ram/swap (CUDA)
+  nix.settings.max-jobs = 4;
+  nix.settings.cores = 4;
 
   # Boot og kjerne
   boot.loader.systemd-boot.enable = true;
@@ -17,10 +32,17 @@ in
   boot.loader.systemd-boot.configurationLimit = 10;
   # 7.2.0 ga USB-lyd-dropouts på SSL 2+; ved tilbakefall: forrige generasjon og fjern linja
   boot.kernelPackages = pkgs.linuxPackages_latest;
-  boot.extraModulePackages = [ config.boot.kernelPackages.it87 ];
+  # Pakken legger it87.ko.xz oppå kernelens egen (samme sti, bygget feiler);
+  # updates/ unngår kollisjonen og går foran innebygde moduler hos modprobe
+  boot.extraModulePackages = [
+    (config.boot.kernelPackages.it87.overrideAttrs (o: {
+      makeFlags = map (f: if f == "INSTALL_MOD_DIR=kernel/drivers/hwmon" then "INSTALL_MOD_DIR=updates" else f) o.makeFlags;
+    }))
+  ];
   boot.kernelModules = [ "it87" "ntsync" ];
   boot.extraModprobeConfig = "options it87 ignore_resource_conflict=1";
-  boot.kernelParams = [ "nvidia-drm.modeset=1" "acpi_enforce_resources=lax" "pcie_aspm=off" ];
+  # GSP-fastvaren hang seg (Xid 62/154) 7. sep, 18. okt og 8. des; kjør uten (krever open = false)
+  boot.kernelParams = [ "nvidia-drm.modeset=1" "acpi_enforce_resources=lax" "pcie_aspm=off" "nvidia.NVreg_EnableGpuFirmware=0" ];
   # Stille frys (GPU-heng) blir panic og automatisk reboot i stedet
   boot.kernel.sysctl = {
     "kernel.hung_task_panic" = 1;
@@ -29,7 +51,7 @@ in
   # Uten swap ble minnepress en livelock (hard reset 2026-08-30)
   zramSwap = {
     enable = true;
-    memoryPercent = 50;
+    memoryPercent = 75;
     algorithm = "zstd";
   };
 
@@ -54,9 +76,9 @@ in
       nerd-fonts.jetbrains-mono
       go lua kotlin-cli detekt nodejs rustup gh sops docker
       tree neovim zsh ghostty alacritty yazi tmux stow git git-lfs
-      spotify discord reaper tuxguitar musescore freecad zapzap
+      spotify discord reaperJack tuxguitar musescore freecad zapzap
       bolt-launcher corectrl neural-amp-modeler-lv2
-      alsa-utils blueman qalculate-gtk udiskie claude-code
+      alsa-utils blueman qalculate-gtk udiskie claude-code opencode docker-sbx
     ];
   };
   security.polkit.enable = true;
@@ -70,26 +92,23 @@ in
   services.displayManager.defaultSession = "plasma";
 
   environment.systemPackages = with pkgs; [
-    vim wget bibata-cursors lm_sensors easyeffects deepfilternet pipewire.jack
+    vim wget apple-cursor lm_sensors easyeffects deepfilternet pipewire.jack
     kubectl nautilus
     zenmonitor ryzenadj
     yabridge yabridgectl wineWow64Packages.staging
     zenity # fil-dialog for Plogue-plugins
   ];
   environment.variables = {
-    XCURSOR_THEME = "Bibata-Modern-Classic";
+    XCURSOR_THEME = "macOS";
     XCURSOR_SIZE = "24";
-    GTK_THEME = "Adwaita:dark";
     GTK_IM_MODULE = "simple"; # dead keys i GTK-apper under cosmic-comp
     EDITOR = "nvim";
     VISUAL = "nvim";
-    QT_STYLE_OVERRIDE = "adwaita-dark";
   };
   environment.sessionVariables = {
     NIXOS_OZONE_WL = "1";
     GBM_BACKEND = "nvidia-drm";
     __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-    WLR_NO_HARDWARE_CURSORS = "1";
     # HTTPS i WebKitGTK-webviews (TONE3000 i REAPER)
     GIO_EXTRA_MODULES = [ "${pkgs.glib-networking}/lib/gio/modules" ];
   };
@@ -145,7 +164,6 @@ in
   ];
   services.pipewire = {
     enable = true;
-    jack.enable = true;
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
@@ -300,6 +318,27 @@ in
       persistentKeepalive = 25;
     }];
   };
+  # Språkmodeller på GPU-en. Lytter bare på localhost (standard).
+  services.ollama = {
+    enable = true;
+    # 0.40.18 inkluderer nvml.h, men nixpkgs mangler cuda_nvml_dev. Fjern når fikset oppstrøms.
+    package = pkgs.ollama-cuda.overrideAttrs (o: {
+      buildInputs = o.buildInputs ++ [ pkgs.cudaPackages_13.cuda_nvml_dev ];
+    });
+    # Skrivebordet bruker ~2 GB VRAM: 4b får plass helt på GPU-en (~85 tok/s),
+    # 8b må dele med CPU-en (~20 tok/s)
+    # 4b-instruct tenker ikke: i opencode 17 s mot 139 s for 4b på samme oppgave
+    loadModels = [ "qwen3:4b-instruct" "qwen3:4b" "qwen3:8b" ];
+    # opencode sin systemprompt sprenger standardkonteksten på 4k. 16k med
+    # vanlig KV-cache får ikke plass i VRAM ved siden av skrivebordet; q8 og
+    # flash attention halverer cachen.
+    environmentVariables = {
+      OLLAMA_CONTEXT_LENGTH = "16384";
+      OLLAMA_FLASH_ATTENTION = "1";
+      OLLAMA_KV_CACHE_TYPE = "q8_0";
+    };
+  };
+
   # REAPER-prosjekter og sfz synkes med Macen via hjemmeserveren. Delinger må
   # deklareres her; de som legges til i GUI-et forsvinner ved rebuild.
   services.syncthing = {
@@ -331,8 +370,11 @@ in
     enable = true;
     autoStart = true;
     capSysAdmin = true;
+    # Uten CUDA feiler NVENC (libcuda.so.1), og Sunshine faller tilbake til Vulkan-koding
+    package = pkgs.sunshine.override { cudaSupport = true; };
     openFirewall = true;
   };
   # Start på nytt også etter «Quit» i panelikonet
   systemd.user.services.sunshine.serviceConfig.Restart = lib.mkForce "always";
 }
+

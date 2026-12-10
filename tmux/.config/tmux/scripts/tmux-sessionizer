@@ -67,18 +67,21 @@ fi
 
 # utility function to find directories
 find_dirs() {
-    # list TMUX sessions
-    if [[ -n "${TMUX}" ]]; then
-        current_session=$(tmux display-message -p '#S')
-        tmux list-sessions -F "[TMUX] #{session_name}" 2>/dev/null | grep -vFx "[TMUX] $current_session"
-    else
-        tmux list-sessions -F "[TMUX] #{session_name}" 2>/dev/null
-    fi
+    # list TMUX sessions, with the most urgent agent status (✋ > ⏳ > ✓) of their windows
+    [[ -n "${TMUX}" ]] && current_session=$(tmux display-message -p '#S')
+    tmux list-sessions -F "#{session_name}" 2>/dev/null | while read -r session; do
+        [[ "$session" == "$current_session" ]] && continue
+        status=$(tmux list-windows -t "=$session" -F '#{@agent}' 2>/dev/null | awk '
+            /✋/ { s = 3 } /⏳/ && s < 2 { s = 2 } /✓/ && s < 1 { s = 1 }
+            END { if (s == 3) print " ✋"; else if (s == 2) print " ⏳"; else if (s == 1) print " ✓" }')
+        echo "[TMUX] $session$status"
+    done
 
     # note: TS_SEARCH_PATHS is an array of paths to search for directories
     # if the path ends with :number, it will search for directories with a max depth of number ;)
     # if there is no number, it will search for directories with a max depth defined by TS_MAX_DEPTH or 1 if not set
     for entry in "${TS_SEARCH_PATHS[@]}"; do
+        depth=""
         # Check if entry as :number as suffix then adapt the maxdepth parameter
         if [[ "$entry" =~ ^([^:]+):([0-9]+)$ ]]; then
             path="${BASH_REMATCH[1]}"
@@ -103,6 +106,7 @@ fi
 
 if [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
     selected="${BASH_REMATCH[1]}"
+    selected="${selected% ✋}"; selected="${selected% ⏳}"; selected="${selected% ✓}"
 fi
 
 selected_name=$(basename "$selected" | tr . _)

@@ -12,6 +12,7 @@ vim.keymap.set("n", "g;", function()
     return "]c"
   end
   vim.schedule(function()
+    -- "all": også hunks som er staget (agenter kjører ofte git add)
     require("gitsigns").nav_hunk("next", { target = "all" })
   end)
   return "<Ignore>"

@@ -11,20 +11,25 @@ if [[ -d /opt/homebrew/opt/openssl ]]; then
     export CGO_LDFLAGS="-L/opt/homebrew/opt/openssl/lib"
 fi
 
-# SDKMAN - initialized first before PATH modifications
-export SDKMAN_DIR="$HOME/.sdkman"
 # Deduplicate PATH automatically (prevents duplicates on reload)
 typeset -gU path
-# sdkman-init.sh koster ~90 ms, men bidrar bare med disse PATH-oppføringene
-# ved oppstart. Last hele skriptet først når `sdk` faktisk brukes.
-path=($SDKMAN_DIR/candidates/*/current/bin(N) $path)
-sdk() {
-  unfunction sdk
-  source "$SDKMAN_DIR/bin/sdkman-init.sh"
-  sdk "$@"
-}
-export JAVA_HOME=$HOME/.sdkman/candidates/java/current
-export MAVEN_HOME=$HOME/.sdkman/candidates/maven/current
+
+# SDKMAN - initialized first before PATH modifications.
+# Bare der SDKMAN er installert (macOS); på NixOS kommer JAVA_HOME fra
+# programs.java og per prosjekt fra direnv + flake.nix.
+if [[ -d "$HOME/.sdkman" ]]; then
+  export SDKMAN_DIR="$HOME/.sdkman"
+  # sdkman-init.sh koster ~90 ms, men bidrar bare med disse PATH-oppføringene
+  # ved oppstart. Last hele skriptet først når `sdk` faktisk brukes.
+  path=($SDKMAN_DIR/candidates/*/current/bin(N) $path)
+  sdk() {
+    unfunction sdk
+    source "$SDKMAN_DIR/bin/sdkman-init.sh"
+    sdk "$@"
+  }
+  export JAVA_HOME=$HOME/.sdkman/candidates/java/current
+  export MAVEN_HOME=$HOME/.sdkman/candidates/maven/current
+fi
 
 # PATH modifications (after SDKMAN to avoid conflicts)
 

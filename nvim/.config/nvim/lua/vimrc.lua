@@ -28,6 +28,17 @@ vim.api.nvim_create_autocmd("InsertLeave", {
   end,
 })
 
+-- Les inn filer som er endret utenfor nvim (agenter i andre paner/vinduer), så
+-- bufferen og gitsigns-hunkene viser det som faktisk ligger på disk.
+vim.opt.autoread = true
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold" }, {
+  callback = function()
+    if vim.fn.getcmdwintype() == "" then
+      vim.cmd("silent! checktime")
+    end
+  end,
+})
+
 vim.opt.swapfile = false
 vim.opt.relativenumber = true
 vim.opt.number = true
