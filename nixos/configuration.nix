@@ -79,6 +79,8 @@ in
       spotify discord reaperJack tuxguitar musescore freecad zapzap
       bolt-launcher corectrl neural-amp-modeler-lv2
       alsa-utils blueman qalculate-gtk udiskie claude-code opencode docker-sbx
+      # Alpha; nixpkgs-versjonen henger etter upstream (ikke til bank/innlogging)
+      ladybird
     ];
   };
   security.polkit.enable = true;

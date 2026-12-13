@@ -59,11 +59,20 @@
         {
           location = "top";
           height = 32;
+          # Gjennomsiktig med blur (som macOS); "adaptive" blir ugjennomsiktig ved maksimerte vinduer
+          opacity = "translucent";
           screen = "all";
           widgets = [
             "org.kde.plasma.pager"
             "org.kde.plasma.panelspacer"
-            { digitalClock = { time.format = "24h"; date.format = "longDate"; }; }
+            {
+              digitalClock = {
+                time.format = "24h";
+                date.format = "longDate";
+                # Lokalet er en_US (søndag først)
+                calendar.firstDayOfWeek = "monday";
+              };
+            }
             "org.kde.plasma.panelspacer"
             "org.kde.plasma.systemtray"
           ];
