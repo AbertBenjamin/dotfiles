@@ -48,11 +48,11 @@ vim.api.nvim_set_hl(0, "FloatBorder", { fg = border_hl.fg or normal_hl.fg, bg = 
 -- Create a new augroup named "highlight_yank"
 local highlight_yank_group = vim.api.nvim_create_augroup("highlight_yank", { clear = true })
 
--- Create an autocmd for TextYankPost event
-vim.api.nvim_create_autocmd("TextYankPost", {
+-- Create an autocmd for TextYankPost and TextPutPost events
+vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
   group = highlight_yank_group,
   callback = function()
-    vim.highlight.on_yank({ higroup = "IncSearch", timeout = 200 })
+    vim.hl.hl_op({ higroup = "IncSearch", timeout = 200 })
   end,
   pattern = "*",
 })

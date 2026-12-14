@@ -32,8 +32,12 @@ local function connect(dispatchers, config)
       mason_bin, "--unix-socket=" .. sock, "--multi-client", "--idle-timeout=10m",
       "--system-path=" .. cache_dir,
     }, { detach = true, stdout = false, stderr = false }, function() exited = true end)
-    vim.wait(30000, function() return exited or vim.uv.fs_stat(sock) ~= nil end, 100)
-    if not vim.uv.fs_stat(sock) then
+    -- The socket file appears before the server accepts connections
+    local deadline = vim.uv.hrtime() + 30e9
+    while not exited and not server_alive(sock) and vim.uv.hrtime() < deadline do
+      vim.wait(200)
+    end
+    if not server_alive(sock) then
       local output = table.concat(vim.fn.readfile(log, "", -5), "\n")
       vim.notify("kotlin_lsp did not start (" .. log .. "):\n" .. output, vim.log.levels.ERROR)
     end
