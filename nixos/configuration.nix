@@ -77,7 +77,7 @@ in
       go lua kotlin-cli detekt nodejs rustup gh sops docker
       tree neovim zsh ghostty alacritty yazi tmux stow git git-lfs
       spotify discord reaperJack tuxguitar musescore freecad zapzap
-      bolt-launcher corectrl neural-amp-modeler-lv2
+      bolt-launcher corectrl neural-amp-modeler-lv2 jellyfin-desktop feishin
       alsa-utils blueman qalculate-gtk udiskie claude-code opencode docker-sbx
       # Alpha; nixpkgs-versjonen henger etter upstream (ikke til bank/innlogging)
       ladybird
@@ -293,6 +293,12 @@ in
 
   # Nett og tjenester
   services.openssh.enable = true;
+  # DLNA-søk (Feishin → WiiM): svar på SSDP-multicast kommer som unicast og
+  # matcher ikke conntrack. WiiM svarer fra en tilfeldig port, ikke 1900, så
+  # all UDP fra hjemmenettet må slippes inn.
+  networking.firewall.extraCommands = ''
+    iptables -I nixos-fw -p udp -s 192.168.2.0/24 -j nixos-fw-accept
+  '';
   fileSystems."/mnt/data" = {
     device = "//192.168.1.39/data";
     fsType = "cifs";
